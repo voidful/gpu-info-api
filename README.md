@@ -5,6 +5,20 @@ Intel. The [bundled file](gpu.json) is a snapshot. The
 [scheduled export](https://raw.githubusercontent.com/voidful/gpu-info-api/gpu-data/gpu.json)
 is built separately and can have different keys, columns or units.
 
+## Reconcile snapshot counts
+
+The [previous bundled snapshot](https://github.com/voidful/gpu-info-api/blob/d565b3484b7691bd8aa78f6113d137520bceeecc/gpu.json)
+had 1,685 rows. Removing three placeholders (`AMD_nan_154`, `AMD_nan_164`,
+`AMD_nan_180`) left 1,682 unchanged records. The three rows had no usable
+value beyond the vendor. These are record counts, not counts of distinct
+GPU designs.
+
+To compare your own export with an older one, run
+`python validators.py gpu.json --compare previous.json`. It validates
+the current snapshot and prints JSON with the counts and sorted lists of
+added, removed and changed keys. The older file may contain incomplete
+records. A renamed key appears as a removal and an addition.
+
 ## Look up a model
 
 From a checkout, run this Python-only lookup. The result is a JSON object

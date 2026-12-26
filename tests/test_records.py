@@ -5,7 +5,7 @@ import unittest
 
 from lookup import find_gpus
 from update import record_key
-from validators import validate_json_file, validate_output, ValidationError
+from validators import compare_snapshots, validate_json_file, validate_output, ValidationError
 
 
 class RecordTest(unittest.TestCase):
@@ -13,6 +13,21 @@ class RecordTest(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.file = Path(tmp.name) / "test.json"
+
+    def test_compare_classifies_changes_by_raw_key(self):
+        old = self.file.parent / "old.json"
+        old.write_text(json.dumps({"empty": {"Vendor": "AMD"}, "a": {"Model": "V1"}}))
+        row = {"Vendor": "AMD", "Model": "V2"}
+        self.file.write_text(json.dumps({"a": row, "b": row}))
+        self.assertEqual(compare_snapshots(old, self.file), {
+            "previous_count": 2, "current_count": 2, "added": ["b"],
+            "removed": ["empty"], "changed": ["a"],
+        })
+        with self.assertRaises(ValidationError):
+            compare_snapshots(self.file, old)
+        old.write_text('{"key": {}, "key": {}}')
+        with self.assertRaisesRegex(ValidationError, "Duplicate"):
+            compare_snapshots(old, self.file)
 
     def test_small_valid_sample_and_full_output_have_different_limits(self):
         data = {"AMD_1": {"Vendor": "AMD", "Model": "Sample"}}

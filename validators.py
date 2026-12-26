@@ -123,8 +123,8 @@ def _reject_constant(value):
     raise ValidationError(f"Invalid JSON number: {value}")
 
 
-def validate_json_file(json_path: Path) -> bool:
-    """Check the schema of every entry, including in small user-supplied files."""
+def _read_snapshot(json_path: Path):
+    """Read even older snapshots that predate the current required fields."""
     if not json_path.exists():
         raise ValidationError(f"File not found: {json_path}")
     try:
@@ -132,6 +132,30 @@ def validate_json_file(json_path: Path) -> bool:
             data = json.load(f, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except (ValueError, OSError) as exc:
         raise ValidationError(f"Cannot read JSON: {exc}") from exc
+    return data
+
+
+def compare_snapshots(previous: Path, current: Path):
+    """Validate the current file and describe changes by raw key, without guessing model equivalence."""
+    old, new = _read_snapshot(previous), _read_snapshot(current)
+    if not isinstance(old, dict):
+        raise ValidationError("Expected a previous GPU object keyed by identifier")
+    for key, row in old.items():
+        if not isinstance(row, dict):
+            raise ValidationError(f"Expected a record object for {key}")
+    _validate_records(new)
+    return {
+        "previous_count": len(old),
+        "current_count": len(new),
+        "added": sorted(new.keys() - old.keys()),
+        "removed": sorted(old.keys() - new.keys()),
+        "changed": sorted(key for key in new.keys() & old.keys() if old[key] != new[key]),
+    }
+
+
+def validate_json_file(json_path: Path) -> bool:
+    """Check the schema of every entry, including in small user-supplied files."""
+    data = _read_snapshot(json_path)
     _validate_records(data)
     logger.info("Validated %s records", len(data))
     return True
@@ -140,10 +164,14 @@ def validate_json_file(json_path: Path) -> bool:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check GPU records for vendor and model or codename.")
     parser.add_argument("file", type=Path, help="Path to a GPU JSON object")
+    parser.add_argument("--compare", type=Path, metavar="PREVIOUS", help="Compare against an older snapshot by key")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     try:
-        validate_json_file(args.file)
-        print("Validation successful")
+        if args.compare:
+            print(json.dumps(compare_snapshots(args.compare, args.file), ensure_ascii=False, indent=2))
+        else:
+            validate_json_file(args.file)
+            print("Validation successful")
     except ValidationError as exc:
         parser.exit(1, f"Validation failed: {exc}\n")
