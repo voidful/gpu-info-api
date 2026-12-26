@@ -3,6 +3,7 @@ Validation module for GPU Info API.
 
 Contains functions to validate data quality and output format.
 """
+import argparse
 import json
 import logging
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Dict, List, Any, Tuple
 import pandas as pd
 
 from config import REQUIRED_FIELDS, MIN_EXPECTED_GPUS
+from lookup import meaningful, model_names
 
 logger = logging.getLogger(__name__)
 
@@ -54,137 +56,94 @@ def validate_dataframe(df: pd.DataFrame, vendor: str) -> Tuple[bool, List[str]]:
     return True, warnings
 
 
-def validate_gpu_record(record: Dict[str, Any], key: str) -> Tuple[bool, List[str]]:
-    """
-    Validate a single GPU record.
-    
-    Args:
-        record: GPU record dictionary
-        key: Record key for logging context
-        
-    Returns:
-        Tuple of (is_valid, list_of_warnings)
-    """
-    warnings = []
-    
-    # Check for required fields
+def _record_errors(record, key):
+    if not isinstance(key, str) or not key.strip():
+        yield "Empty GPU key"
+    if not isinstance(record, dict):
+        yield f"{key}: expected a record object"
+        return
     for field in REQUIRED_FIELDS:
-        if field not in record or pd.isna(record.get(field)):
-            warnings.append(f"{key}: Missing required field '{field}'")
-    
-    # Validate vendor value
-    vendor = record.get("Vendor", "")
-    if vendor and vendor not in ["NVIDIA", "AMD", "Intel"]:
-        warnings.append(f"{key}: Unknown vendor '{vendor}'")
-    
-    # Check if record has any meaningful data beyond vendor
-    non_vendor_fields = [k for k in record.keys() if k != "Vendor"]
-    if len(non_vendor_fields) < 3:
-        warnings.append(f"{key}: Very sparse record (only {len(non_vendor_fields)} fields)")
-    
-    return len(warnings) == 0, warnings
+        value = record.get(field)
+        if not isinstance(value, str) or not meaningful(value):
+            yield f"{key}: Missing required field '{field}' or invalid value"
+    if not any(model_names(record)):
+        yield f"{key}: missing model or code name"
+
+
+def validate_gpu_record(record: Dict[str, Any], key: str) -> Tuple[bool, List[str]]:
+    """Report schema failures and non-fatal quality warnings for one row."""
+    warnings = list(_record_errors(record, key))
+    if isinstance(record, dict):
+        vendor = record.get("Vendor")
+        if isinstance(vendor, str) and meaningful(vendor) and vendor not in ["NVIDIA", "AMD", "Intel"]:
+            warnings.append(f"{key}: Unknown vendor '{vendor}'")
+        count = sum(k != "Vendor" and meaningful(v) for k, v in record.items())
+        if count < 3:
+            warnings.append(f"{key}: Very sparse record (only {count} fields)")
+    return not warnings, warnings
+
+
+def _validate_records(data):
+    if not isinstance(data, dict) or not data:
+        raise ValidationError("Expected a nonempty GPU object keyed by identifier")
+    errors = [error for key, row in data.items() for error in _record_errors(row, key)]
+    if errors:
+        example = "; ".join(errors[:5])
+        raise ValidationError(f"{len(errors)} record error(s). {example}")
 
 
 def validate_output(data: Dict[str, Dict[str, Any]], output_path: Path) -> bool:
-    """
-    Validate the final output data.
-    
-    Args:
-        data: Complete GPU data dictionary
-        output_path: Path where output will be written
-        
-    Returns:
-        True if validation passes
-        
-    Raises:
-        ValidationError: If validation fails
-    """
-    logger.info(f"Validating output data ({len(data)} records)...")
-    
-    # Check minimum record count
+    """Apply the full-size safeguard only to generated snapshots."""
+    _validate_records(data)
     if len(data) < MIN_EXPECTED_GPUS:
         raise ValidationError(
             f"Output has {len(data)} GPUs but expected at least {MIN_EXPECTED_GPUS}. "
             "Wiki structure may have changed."
         )
-    
-    # Validate individual records
-    total_warnings = 0
-    critical_errors = 0
-    
-    for key, record in data.items():
-        is_valid, warnings = validate_gpu_record(record, key)
-        if warnings:
-            total_warnings += len(warnings)
-            for warning in warnings:
-                if "Missing required field" in warning:
-                    logger.error(warning)
-                    critical_errors += 1
-                else:
-                    logger.warning(warning)
-    
-    # Report validation summary
-    if total_warnings > 0:
-        logger.warning(f"Validation found {total_warnings} warnings across {len(data)} records")
-    
-    if critical_errors > 0:
-        raise ValidationError(
-            f"Validation failed with {critical_errors} critical errors. "
-            "Check logs for details."
-        )
-    
-    # Validate JSON serializability
+    for key, row in data.items():
+        for warning in validate_gpu_record(row, key)[1]:
+            logger.warning(warning)
     try:
-        json.dumps(data, default=str)
-    except (TypeError, ValueError) as e:
-        raise ValidationError(f"Output data is not JSON serializable: {e}")
-    
-    logger.info("✅ Validation passed")
+        json.dumps(data, default=str, allow_nan=False)
+    except (ValueError, TypeError) as exc:
+        raise ValidationError(f"Output data is not JSON serializable: {exc}") from exc
     return True
 
 
+def _unique_object(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValidationError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValidationError(f"Invalid JSON number: {value}")
+
+
 def validate_json_file(json_path: Path) -> bool:
-    """
-    Validate a JSON file for correct structure.
-    
-    Args:
-        json_path: Path to JSON file
-        
-    Returns:
-        True if valid
-        
-    Raises:
-        ValidationError: If validation fails
-    """
+    """Check the schema of every entry, including in small user-supplied files."""
     if not json_path.exists():
         raise ValidationError(f"File not found: {json_path}")
-    
     try:
-        with open(json_path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
-        raise ValidationError(f"Invalid JSON: {e}")
-    
-    if not isinstance(data, dict):
-        raise ValidationError("JSON root must be an object/dictionary")
-    
-    logger.info(f"✅ JSON file is valid ({len(data)} records)")
+        with json_path.open(encoding="utf-8-sig") as f:
+            data = json.load(f, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    except (ValueError, OSError) as exc:
+        raise ValidationError(f"Cannot read JSON: {exc}") from exc
+    _validate_records(data)
+    logger.info("Validated %s records", len(data))
     return True
 
 
 if __name__ == "__main__":
-    """Allow running validators as standalone script."""
-    import sys
-    
-    if len(sys.argv) < 2:
-        print("Usage: python validators.py <path_to_gpu.json>")
-        sys.exit(1)
-    
+    parser = argparse.ArgumentParser(description="Check GPU records for vendor and model or codename.")
+    parser.add_argument("file", type=Path, help="Path to a GPU JSON object")
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    
     try:
-        validate_json_file(Path(sys.argv[1]))
-        print("✅ Validation successful")
-    except ValidationError as e:
-        print(f"❌ Validation failed: {e}")
-        sys.exit(1)
+        validate_json_file(args.file)
+        print("Validation successful")
+    except ValidationError as exc:
+        parser.exit(1, f"Validation failed: {exc}\n")

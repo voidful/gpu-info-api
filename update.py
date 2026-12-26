@@ -44,6 +44,7 @@ from config import (
     LOG_LEVEL,
     LOG_FILE,
 )
+from lookup import meaningful, model_names
 from validators import validate_dataframe, validate_output, ValidationError
 
 # ---------------------------------------------
@@ -383,10 +384,11 @@ def record_key(row: Dict[str, str]) -> str:
     vendor = row.get("Vendor", "UNKNOWN").strip()
     code = str(row.get("Code name", "")).strip()
     
-    if code and code.lower() not in {"nan", ""}:
+    if meaningful(code):
         return f"{vendor}_{code}"
 
-    model = str(row.get("Model name", row.get("Model", "UnknownModel"))).strip()
+    model = next((str(row[k]).strip() for k in ("Model name", "Model") if meaningful(row.get(k))),
+                 next(model_names(row), "UnknownModel"))
     model = re.sub(r"[^A-Za-z0-9]+", "_", model) or "UnknownModel"
     return f"{vendor}_{model}"
 
@@ -485,7 +487,10 @@ def main(output_file: str = DEFAULT_OUTPUT_FILE, dry_run: bool = False) -> Dict[
     
     for record in df.to_dict(orient="records"):
         # Remove NaN values and create compact record
-        compact = {k: v for k, v in record.items() if pd.notna(v)}
+        compact = {k: v for k, v in record.items() if pd.notna(v) and meaningful(v)}
+        if not any(model_names(compact)):
+            logger.warning("Skipping a %s table row without a model or code name", compact.get("Vendor"))
+            continue
         
         # Generate unique key
         key = record_key(compact)

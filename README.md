@@ -1,111 +1,58 @@
 # GPU Info API
 
-This repository provides an API for extracting GPU information from Nvidia, AMD, and Intel GPUs in JSON format. The data
-is collected from wiki sources and updated weekly using GitHub Actions. The API contains detailed information on various
-GPU models, including their specifications, performance metrics, and other relevant details.
+GPU specifications are extracted from Wikipedia tables for NVIDIA, AMD and
+Intel. The [bundled file](gpu.json) is a snapshot. The
+[scheduled export](https://raw.githubusercontent.com/voidful/gpu-info-api/gpu-data/gpu.json)
+is built separately and can have different keys, columns or units.
 
-## API Path
+## Look up a model
 
-You can access the API at the following path:
-https://raw.githubusercontent.com/voidful/gpu-info-api/gpu-data/gpu.json
+From a checkout, run this Python-only lookup. The result is a JSON object
+keyed by the original identifiers.
 
-## API Example
+```bash
+python lookup.py "GeForce RTX 4070" --exact
+python lookup.py 4070 --limit 5
+```
+
+The bundled snapshot contains this subset of the first match.
 
 ```json
 {
-  "AD104-250": {
-    "Model": "GeForce RTX 4070",
-    "Launch": "2023-04-13 00:00:00",
-    "Code name": "AD104-250",
-    "Fab (nm)": 4.0,
-    "Die size (mm2)": 294.5,
-    "Bus interface": "PCIe 4.0 x16",
-    "Core clock (MHz)": "1920",
-    "Core config": "5888:184:64:184:46 (46)(4)",
-    "Memory Bandwidth (GB/s)": 504.0,
-    "Memory Bus type": "GDDR6X",
-    "Memory Bus width (bit)": "192",
+  "NVIDIA_AD104-250": {
     "Vendor": "NVIDIA",
-    "Fillrate Pixel (GP/s)": 158.4,
-    "Fillrate Texture (GT/s)": 455.4,
-    "TDP (Watts)": 200.0,
-    "Release Price (USD)": 599.0,
-    "SM count": "46",
-    "Process": "TSMC N4",
-    "Transistors (billion)": 35.8,
-    "L Cache (MB)": 36,
-    "Memory Size (GB)": 12,
-    "Clock speeds Memory (MT/s)": 21000,
-    "Release price (USD) Founders Edition": "$599",
-    "Clock speeds Boost core clock (MHz)": 2475,
-    "Single-precision TFLOPS": "22.6",
-    "Double-precision TFLOPS": "0.353",
-    "Half-precision TFLOPS": "22.6",
-    "Pixel/unified shader count": 5888.0,
-    "GPU Type": "Desktop"
-  },
-  "AD104-400": {
-    "Model": "GeForce RTX 4080",
-    "Code name": "AD104-400",
-    "Fab (nm)": 4.0,
-    "Die size (mm2)": 294.5,
-    "Bus interface": "PCIe 4.0 x16",
-    "Core clock (MHz)": "2310",
-    "Core config": "7680:240:80:240:60 (60)(5)",
-    "Memory Bandwidth (GB/s)": 504.0,
-    "Memory Bus type": "GDDR6X",
-    "Memory Bus width (bit)": "192",
-    "Vendor": "NVIDIA",
-    "Fillrate Pixel (GP/s)": 208.8,
-    "Fillrate Texture (GT/s)": 626.4,
-    "TDP (Watts)": 285.0,
-    "Release Price (USD)": 899.0,
-    "SM count": "60",
-    "Process": "TSMC N4",
-    "Transistors (billion)": 35.8,
-    "L Cache (MB)": 48,
-    "Memory Size (GB)": 12,
-    "Clock speeds Memory (MT/s)": 21000,
-    "Clock speeds Boost core clock (MHz)": 2610,
-    "Single-precision TFLOPS": "35.5",
-    "Double-precision TFLOPS": "0.554",
-    "Half-precision TFLOPS": "35.5",
-    "Processing power (TFLOPS) Tensor compute (FP16) (2: sparse)": "142 (284) 160 (321)",
-    "Ray-tracing Performance (TFLOPS)": 92.7,
-    "Pixel/unified shader count": 7680.0,
-    "GPU Type": "Desktop"
+    "Model name": "GeForce RTX 4070",
+    "Memory Size (GiB)": 12
   }
 }
 ```
 
-## Inspiration and Credits
+Use the following commands to inspect a separate copy of the scheduled export.
 
-This repository is inspired by and borrows from the following project: https://github.com/owensgroup/gpustats
-
-## API Usage
-
-To use the API, you can simply make an HTTP request to the API path mentioned above. The API will return the GPU
-information in JSON format, which you can then parse and use in your application.
-
-Here's an example of the JSON data returned by the API for two GPU models:
-
-```json
-{
-  "AD104-250": {
-    "Model": "GeForce RTX 4070",
-    "Launch": "2023-04-13 00:00:00",
-    ...
-    "GPU Type": "Desktop"
-  },
-  "AD104-400": {
-    "Model": "GeForce RTX 4080",
-    ...
-    "GPU Type": "Desktop"
-  }
-}
+```bash
+curl -fL https://raw.githubusercontent.com/voidful/gpu-info-api/gpu-data/gpu.json -o latest.json
+python lookup.py "GeForce RTX 4070" --file latest.json --exact
 ```
 
-You can then extract specific information about a GPU model using its key, such as "AD104-250" or "AD104-400".
+Model names may appear in `Model`, `Model name` or a vendor-specific column.
+A single name can match more than one chip or board variant. Inspect the
+returned keys and keep units such as GiB, GB and MiB with their values.
+Historical exports can contain string placeholders such as `"nan"`.
+The search ignores empty identities and returns exit status 1 for no match.
+
+## Validate a file
+
+Install the dependencies below and run `python validators.py gpu.json`
+or replace the filename with a local sample. A small file may contain just
+one record. Each record must have a nonempty string `Vendor` and a usable
+model name or codename. Missing identities, duplicate JSON keys and invalid
+JSON cause a nonzero exit. Schema validation cannot verify the accuracy of
+hardware specifications. The generator additionally checks a minimum
+record count to detect incomplete scrapes.
+
+## Inspiration and credits
+
+This project draws on [owensgroup/gpustats](https://github.com/owensgroup/gpustats).
 
 ## Development
 
@@ -159,15 +106,6 @@ The refactored codebase includes:
 - ✅ **Type hints** throughout for better code safety
 - ✅ **CLI arguments** for flexible usage
 - ✅ **Graceful degradation** - continues if one vendor fails
-
-### Validation
-
-Validate the generated JSON file:
-
-```bash
-python validators.py gpu.json
-```
-
 
 ## Contributing
 

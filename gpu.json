@@ -34988,15 +34988,6 @@
     "Transistors & die size": "12.5×10 486 mm",
     "Processing power (GFLOPS) Half": "23,036 27,476"
   },
-  "AMD_nan_154": {
-    "Model name": "nan",
-    "Code name": "nan",
-    "Vendor": "AMD",
-    "Model": "nan",
-    "Die size": "nan",
-    "Model (Codename)": "nan",
-    "Model (Code name)": "nan"
-  },
   "AMD_nan_155": {
     "Model name": "nan",
     "Launch": "2020-08-28 00:00:00",
@@ -35230,15 +35221,6 @@
     "Architecture & fab": "RDNA TSMC N7",
     "Transistors & die size": "10.3×10 251 mm",
     "Processing power (GFLOPS) Half": "17,203 20,276"
-  },
-  "AMD_nan_164": {
-    "Model name": "nan",
-    "Code name": "nan",
-    "Vendor": "AMD",
-    "Model": "nan",
-    "Die size": "nan",
-    "Model (Codename)": "nan",
-    "Model (Code name)": "nan"
   },
   "AMD_nan_165": {
     "Model name": "nan",
@@ -35659,15 +35641,6 @@
     "Processing power (GFLOPS) Half": "38,707 47,309",
     "Infinity Cache Size": "128 MB",
     "Infinity Cache Bandwidth (GB/s)": 1793.5
-  },
-  "AMD_nan_180": {
-    "Model name": "nan",
-    "Code name": "nan",
-    "Vendor": "AMD",
-    "Model": "nan",
-    "Die size": "nan",
-    "Model (Codename)": "nan",
-    "Model (Code name)": "nan"
   },
   "AMD_nan_181": {
     "Model name": "nan",
