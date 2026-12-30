@@ -5,6 +5,8 @@ Intel. The [bundled file](gpu.json) is a snapshot. The
 [scheduled export](https://raw.githubusercontent.com/voidful/gpu-info-api/gpu-data/gpu.json)
 is built separately and can have different keys, columns or units.
 
+[Dependencies](requirements.txt) · [Tests](tests)
+
 ## Reconcile snapshot counts
 
 The [previous bundled snapshot](https://github.com/voidful/gpu-info-api/blob/d565b3484b7691bd8aa78f6113d137520bceeecc/gpu.json)
